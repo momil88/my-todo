@@ -2,7 +2,7 @@
 // These are not secret: every Firebase web app ships them to the browser.
 export const firebaseConfig = {
   apiKey: "AIzaSyD7UA0lhbmiIG4gJMXej985G1i5UQqOGwY",
-  authDomain: "to-do-list-dfd06.web.app",   // use <project-id>.web.app so sign-in works in the installed app
+  authDomain: "to-do-list-dfd06.firebaseapp.com",
   projectId: "to-do-list-dfd06",
   storageBucket: "to-do-list-dfd06.firebasestorage.app",
   messagingSenderId: "265370816254",

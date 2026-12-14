@@ -15,7 +15,7 @@ syncs between devices, and sends 2 to 3 reminder notifications a day.
 2. **Build → Authentication → Get started → Google → Enable → Save.**
 3. **Build → Firestore Database → Create database →** pick a location near you → **production mode**.
 4. **Project settings (gear) → General → Your apps → Web (`</>`)**, register an app, and copy the `firebaseConfig`
-   values into `src/config.js`. Set `authDomain` to `<project-id>.web.app`.
+   values into `src/config.js`. Keep `authDomain` as `<project-id>.firebaseapp.com` (Google sign-in only allows that address by default).
 5. **Project settings → Cloud Messaging → Web Push certificates → Generate key pair**, and put the key in `vapidKey`
    in `src/config.js`.
 6. **Project settings → Service accounts → Generate new private key.** This downloads a JSON file. Keep it private.
