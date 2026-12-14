@@ -16,7 +16,7 @@ assert.deepEqual(dueTimes(['09:00'], tz, {}, at('2026-12-09T15:31:00Z')).due, []
 assert.deepEqual(dueTimes(['09:00'], tz, {}, at('2026-07-01T13:05:00Z')).due, ['09:00']);
 assert.equal(localParts(tz, at('2026-12-10T04:30:00Z')).day, '2026-12-09');
 // messages
-assert.equal(buildMessage([{ text: 'A', pri: 'now', created: 1 }, { text: 'B', pri: 'later' }, { text: 'C', pri: 'now', done: true }]).title, '1 thing to do now');
-assert.match(buildMessage([{ text: 'B', pri: 'later' }]).body, /1 thing waiting/);
+assert.equal(buildMessage([{ text: 'A', pri: 'now', created: 1 }, { text: 'B', pri: 'later' }, { text: 'C', pri: 'now', done: true }]).title, '1 urgent thing to do');
+assert.match(buildMessage([{ text: 'B', pri: 'later' }]).body, /1 other thing/);
 assert.match(buildMessage(['a','b','c','d','e'].map((t, i) => ({ text: t, pri: 'now', created: i }))).body, /\+ 2 more/);
 console.log('all reminder tests passed');

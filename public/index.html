@@ -33,14 +33,25 @@
     <form class="add" id="addForm" autocomplete="off">
       <input id="newText" placeholder="Add something to do…" aria-label="New task" maxlength="300" enterkeyhint="done">
       <div class="seg" role="group" aria-label="Priority">
-        <button type="button" class="n" id="pNow" aria-pressed="true">Now</button>
-        <button type="button" class="l" id="pLater" aria-pressed="false">Later</button>
+        <button type="button" class="p-urgent" data-pri="urgent" aria-pressed="true">Urgent</button>
+        <button type="button" class="p-general" data-pri="general" aria-pressed="false">General</button>
+        <button type="button" class="p-longterm" data-pri="longterm" aria-pressed="false">Long-term</button>
       </div>
       <button class="go" type="submit">Add</button>
     </form>
 
-    <section class="grp" id="nowSec"><h2><span>Now</span><span id="nowN"></span></h2><ul id="nowList"></ul></section>
-    <section class="grp" id="laterSec"><h2><span>Later</span><span id="laterN"></span></h2><ul id="laterList"></ul></section>
+    <details class="panel paste" id="pasteBox">
+      <summary>Paste a list</summary>
+      <div class="pbody">
+        <p class="soft">Paste several tasks, one per line, for example from a Google Keep note. Checkboxes and bullets are removed, and ticked items are skipped. They're added with the priority picked above.</p>
+        <textarea id="pasteText" rows="6" placeholder="☐ Call the bank&#10;☐ Buy printer ink&#10;☐ Book dentist"></textarea>
+        <div class="row"><button type="button" class="go" id="pasteAdd">Add these</button><span class="soft" id="pasteCount"></span></div>
+      </div>
+    </details>
+
+    <section class="grp" id="sec-urgent"><h2><span>Urgent</span><span class="n"></span></h2><ul></ul></section>
+    <section class="grp" id="sec-general"><h2><span>General</span><span class="n"></span></h2><ul></ul></section>
+    <section class="grp" id="sec-longterm"><h2><span>Long-term</span><span class="n"></span></h2><ul></ul></section>
 
     <details class="done" id="doneBox">
       <summary><span>Done</span><span id="doneN" class="soft"></span></summary>
@@ -51,7 +62,7 @@
     <details class="panel" id="remindBox">
       <summary>Reminders</summary>
       <div class="pbody">
-        <p class="soft">Each device with reminders turned on gets a nudge at these times every day, showing what's in Now. Nudges can arrive up to about half an hour late.</p>
+        <p class="soft">Each device with reminders turned on gets a nudge at these times every day, showing what's in Urgent. Nudges can arrive up to about half an hour late.</p>
         <div id="times" class="times"></div>
         <div class="row">
           <button type="button" class="ghost" id="addTime">Add a time</button>

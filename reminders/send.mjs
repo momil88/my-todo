@@ -30,17 +30,17 @@ export function dueTimes(times, tz, sent, date = new Date()) {
 
 export function buildMessage(tasks) {
   const open = tasks.filter(t => !t.done);
-  const now = open.filter(t => t.pri === 'now').sort((a, b) => (b.created || 0) - (a.created || 0));
+  const now = open.filter(t => t.pri === 'urgent' || t.pri === 'now').sort((a, b) => (b.created || 0) - (a.created || 0));
   const later = open.length - now.length;
   if (now.length) {
     return {
-      title: `${now.length} thing${now.length === 1 ? '' : 's'} to do now`,
+      title: `${now.length} urgent thing${now.length === 1 ? '' : 's'} to do`,
       body: now.slice(0, 3).map(t => '• ' + t.text).join('\n') + (now.length > 3 ? `\n+ ${now.length - 3} more` : ''),
     };
   }
   return {
     title: 'Nothing urgent right now',
-    body: later ? `${later} thing${later === 1 ? '' : 's'} waiting for later. Take a look?` : 'Your list is empty. Anything to add?',
+    body: later ? `${later} other thing${later === 1 ? '' : 's'} on your list. Take a look?` : 'Your list is empty. Anything to add?',
   };
 }
 

@@ -1,11 +1,11 @@
 # My To-Do List
 
-A to-do app you install on your phone and computer. Now/Later priorities, tick off, works offline,
+A to-do app you install on your phone and computer. Urgent / General / Long-term priorities, paste-a-list bulk add, tick off, works offline,
 syncs between devices, and sends 2 to 3 reminder notifications a day.
 
 - **App + database + notifications:** Firebase (free Spark plan): Hosting, Firestore, Google sign-in, Cloud Messaging.
 - **Daily reminder timer:** GitHub Actions (`.github/workflows/reminders.yml`), every 30 minutes; it sends a reminder
-  when one of your times (default 9:00, 13:00, 18:00 in your time zone) has passed and hasn't been sent today.
+  when one of your times (default 9:00, 13:00, 18:00 in your time zone), listing what is in Urgent has passed and hasn't been sent today.
 - **Publishing:** every push to `main` builds the app and deploys it (`.github/workflows/deploy.yml`).
 
 ## One-time setup

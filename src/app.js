@@ -18,7 +18,11 @@ if (location.hostname === 'localhost' && new URLSearchParams(location.search).ha
 
 const DEFAULT_TIMES = ['09:00', '13:00', '18:00'];
 let uid = null, items = [], unsub = null;
-let pri = localStorage.getItem('todo-pri') === 'later' ? 'later' : 'now';
+const PRIS = [['urgent', 'Urgent'], ['general', 'General'], ['longterm', 'Long-term']];
+const LABEL = Object.fromEntries(PRIS);
+// Older items used "now" / "later".
+const normPri = p => p === 'now' ? 'urgent' : p === 'later' ? 'general' : LABEL[p] ? p : 'general';
+let pri = normPri(localStorage.getItem('todo-pri') || 'urgent');
 let undoFn = null, toastTimer = null;
 
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -28,17 +32,16 @@ const status = t => { $('status').textContent = t; };
 
 // ---------- rendering ----------
 function setPri(p){
-  pri = p; localStorage.setItem('todo-pri', p);
-  $('pNow').setAttribute('aria-pressed', p === 'now');
-  $('pLater').setAttribute('aria-pressed', p === 'later');
+  pri = normPri(p); localStorage.setItem('todo-pri', pri);
+  document.querySelectorAll('.seg [data-pri]').forEach(b => b.setAttribute('aria-pressed', b.dataset.pri === pri));
 }
 
 function row(it){
-  const other = it.pri === 'now' ? 'Later' : 'Now';
+  const sel = it.done ? '' : `<select class="pri" data-a="pri" aria-label="Change priority" title="Change priority"><option value="" selected disabled hidden>Move</option>${PRIS.filter(([k]) => k !== it.pri).map(([k, l]) => `<option value="${k}">To ${l}</option>`).join('')}</select>`;
   return `<li data-id="${esc(it.id)}" class="${it.done ? 'done' : ''}">
     <button class="tick" data-a="tick" aria-label="${it.done ? 'Mark not done' : 'Mark done'}"><span></span></button>
     <div class="txt" data-a="edit">${esc(it.text)}</div>
-    <div class="acts">${it.done ? '' : `<button data-a="move" title="Move to ${other}">→ ${other}</button>`}<button data-a="del" aria-label="Delete">✕</button></div>
+    <div class="acts">${sel}${it.done ? '' : '<button data-a="rename" aria-label="Rename" title="Rename">✎</button>'}<button data-a="del" aria-label="Delete" title="Delete">✕</button></div>
   </li>`;
 }
 
@@ -46,25 +49,28 @@ function render(){
   if (document.querySelector('.txt[contenteditable="true"]')) return;
   const open = items.filter(i => !i.done);
   const byNew = (a, b) => (b.created || 0) - (a.created || 0);
-  const now = open.filter(i => i.pri === 'now').sort(byNew);
-  const later = open.filter(i => i.pri !== 'now').sort(byNew);
+  const empty = { urgent: 'Nothing urgent. Nice.', general: 'Nothing here right now.', longterm: 'No long-term plans yet.' };
+  const n = {};
+  for (const [k] of PRIS){
+    const list = open.filter(i => i.pri === k).sort(byNew);
+    n[k] = list.length;
+    const sec = $('sec-' + k);
+    sec.querySelector('ul').innerHTML = list.length ? list.map(row).join('') : `<li class="empty">${empty[k]}</li>`;
+    sec.querySelector('.n').textContent = list.length || '';
+  }
   const done = items.filter(i => i.done).sort((a, b) => (b.doneAt || 0) - (a.doneAt || 0));
-  $('nowList').innerHTML = now.length ? now.map(row).join('') : '<li class="empty">Nothing urgent. Nice.</li>';
-  $('laterList').innerHTML = later.length ? later.map(row).join('') : '<li class="empty">Nothing waiting for later.</li>';
   $('doneList').innerHTML = done.length ? done.map(row).join('') : '<li class="empty">Ticked items show up here.</li>';
-  $('nowN').textContent = now.length || '';
-  $('laterN').textContent = later.length || '';
   $('doneN').textContent = done.length || '';
   $('clearDone').hidden = !done.length;
   const today = new Date(); today.setHours(0, 0, 0, 0);
   const doneToday = done.filter(i => (i.doneAt || 0) >= today.getTime()).length;
-  $('counts').textContent = `${now.length} now · ${later.length} later` + (doneToday ? ` · ${doneToday} done today` : '');
-  if (navigator.setAppBadge){ (now.length ? navigator.setAppBadge(now.length) : navigator.clearAppBadge()).catch(() => {}); }
+  $('counts').textContent = `${n.urgent} urgent · ${n.general} general · ${n.longterm} long-term` + (doneToday ? ` · ${doneToday} done today` : '');
+  if (navigator.setAppBadge){ (n.urgent ? navigator.setAppBadge(n.urgent) : navigator.clearAppBadge()).catch(() => {}); }
 }
 
 // ---------- changes (Firestore queues them offline and syncs later) ----------
 const find = id => items.find(i => i.id === id);
-const clean = it => ({ text: it.text, pri: it.pri === 'later' ? 'later' : 'now', done: !!it.done, created: it.created || Date.now(), doneAt: it.doneAt || 0 });
+const clean = it => ({ text: it.text, pri: normPri(it.pri), done: !!it.done, created: it.created || Date.now(), doneAt: it.doneAt || 0 });
 const fail = e => { console.error(e); toast('Couldn\'t save that change'); };
 const put = it => setDoc(doc(tasksCol(), it.id), clean(it)).catch(fail);
 const drop = it => deleteDoc(doc(tasksCol(), it.id)).catch(fail);
@@ -110,6 +116,14 @@ onAuthStateChanged(auth, user => {
   setPri(pri); render(); status('Syncing…');
   unsub = onSnapshot(tasksCol(), { includeMetadataChanges: true }, snap => {
     items = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    // Move old Now/Later items to Urgent/General, once.
+    const old = items.filter(i => i.pri === 'now' || i.pri === 'later');
+    if (old.length && !snap.metadata.fromCache){
+      const batch = writeBatch(db);
+      old.forEach(i => batch.update(doc(tasksCol(), i.id), { pri: normPri(i.pri) }));
+      batch.commit().catch(console.error);
+    }
+    items.forEach(i => { i.pri = normPri(i.pri); });
     render();
     status(snap.metadata.hasPendingWrites ? (navigator.onLine ? 'Saving…' : 'Offline, will sync later') : snap.metadata.fromCache ? 'Offline' : 'Synced');
   }, e => { console.error(e); status('Can\'t load your list'); });
@@ -117,8 +131,45 @@ onAuthStateChanged(auth, user => {
 });
 
 // ---------- list events ----------
-$('pNow').addEventListener('click', () => setPri('now'));
-$('pLater').addEventListener('click', () => setPri('later'));
+document.querySelectorAll('.seg [data-pri]').forEach(b => b.addEventListener('click', () => setPri(b.dataset.pri)));
+
+// ---------- paste a list ----------
+const CHECKED = /^\s*(?:[-*+]\s*)?(?:\[[xX]\]|[☑☒✓✔✅])/;
+function parseList(text){
+  let skipped = 0;
+  const tasks = [];
+  for (const raw of text.split(/\r?\n/)){
+    if (!raw.trim()) continue;
+    if (CHECKED.test(raw)){ skipped++; continue; }
+    const t = raw
+      .replace(/^\s*(?:[-*+•·]\s*)?(?:\[ ?\]|[☐□○◯▢⬜])\s*/, '')   // checkbox with optional bullet
+      .replace(/^\s*(?:[-*+•·▪►]|\d{1,3}[.)])\s+/, '')               // bullet or number
+      .trim();
+    if (t) tasks.push(t.slice(0, 300));
+  }
+  return { tasks, skipped };
+}
+function updatePasteCount(){
+  const { tasks, skipped } = parseList($('pasteText').value);
+  $('pasteCount').textContent = tasks.length ? `${tasks.length} task${tasks.length === 1 ? '' : 's'} as ${LABEL[pri]}` + (skipped ? `, ${skipped} ticked skipped` : '') : '';
+}
+$('pasteText').addEventListener('input', updatePasteCount);
+document.querySelectorAll('.seg [data-pri]').forEach(b => b.addEventListener('click', updatePasteCount));
+$('pasteAdd').addEventListener('click', () => {
+  if (!uid) return;
+  const { tasks, skipped } = parseList($('pasteText').value);
+  if (!tasks.length){ toast('Nothing to add'); return; }
+  const batch = writeBatch(db);
+  const base = Date.now();
+  const added = tasks.map((text, i) => ({ id: newId() + i, text, pri, done: false, created: base + tasks.length - i, doneAt: 0 }));
+  added.forEach(it => batch.set(doc(tasksCol(), it.id), clean(it)));
+  batch.commit().catch(fail);
+  $('pasteText').value = ''; updatePasteCount();
+  $('pasteBox').open = false;
+  toast(`Added ${added.length} to ${LABEL[pri]}` + (skipped ? `, skipped ${skipped} ticked` : ''), () => {
+    const b = writeBatch(db); added.forEach(it => b.delete(doc(tasksCol(), it.id))); b.commit().catch(fail);
+  });
+});
 $('addForm').addEventListener('submit', e => {
   e.preventDefault();
   const t = $('newText').value.trim();
@@ -155,9 +206,8 @@ document.addEventListener('click', e => {
       put({ ...it, done: !it.done, doneAt: it.done ? 0 : Date.now() });
       if (!it.done) toast('Done: ' + it.text.slice(0, 40), () => put(prev));
       break;
-    case 'move':
-      put({ ...it, pri: it.pri === 'now' ? 'later' : 'now' });
-      toast('Moved to ' + (prev.pri === 'now' ? 'Later' : 'Now'), () => put(prev));
+    case 'rename':
+      startEdit(li.querySelector('.txt'), it);
       break;
     case 'del':
       drop(it); toast('Deleted', () => put(prev));
@@ -165,6 +215,14 @@ document.addEventListener('click', e => {
     case 'edit':
       if (!it.done) startEdit(b, it);
   }
+});
+
+document.addEventListener('change', e => {
+  const sel = e.target.closest('select[data-a="pri"]'); if (!sel) return;
+  const it = find(sel.closest('li[data-id]').dataset.id); if (!it) return;
+  const prev = { ...it };
+  put({ ...it, pri: sel.value });
+  toast('Moved to ' + LABEL[sel.value], () => put(prev));
 });
 
 $('clearDone').addEventListener('click', () => {
@@ -256,8 +314,8 @@ $('enablePush').addEventListener('click', async () => {
 $('testPush').addEventListener('click', async () => {
   const reg = await swReady;
   if (!reg || Notification.permission !== 'granted'){ toast('Turn on reminders first'); return; }
-  const now = items.filter(i => !i.done && i.pri === 'now');
-  reg.showNotification(now.length ? `${now.length} thing${now.length === 1 ? '' : 's'} to do now` : 'Nothing urgent right now', {
+  const now = items.filter(i => !i.done && i.pri === 'urgent');
+  reg.showNotification(now.length ? `${now.length} urgent thing${now.length === 1 ? '' : 's'} to do` : 'Nothing urgent right now', {
     body: now.slice(0, 3).map(i => '• ' + i.text).join('\n') || 'This is what your daily reminders look like.',
     icon: '/icon-192.png', tag: 'todo-reminder',
   });
