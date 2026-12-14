@@ -306,7 +306,6 @@ const fmtDate = ms => {
 };
 const putIdea = it => setDoc(doc(ideasCol(), it.id), { text: String(it.text).slice(0, 5000), created: it.created || Date.now(), updated: Date.now() }).catch(fail);
 function renderIdeas(){
-  $('ideasN').textContent = ideas.length || '';
   if (document.querySelector('.itext[contenteditable="true"]')) return;
   const q = ideaQuery.toLowerCase();
   const list = ideas.filter(i => !q || i.text.toLowerCase().includes(q)).sort((a, b) => (b.created || 0) - (a.created || 0));
