@@ -1,0 +1,17 @@
+{
+  "name": "my-todo",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "esbuild src/app.js --bundle --format=esm --minify --outfile=public/app.js && esbuild src/sw.js --bundle --format=iife --minify --outfile=public/sw.js",
+    "remind": "node reminders/send.mjs",
+    "test": "node reminders/test.mjs"
+  },
+  "dependencies": {
+    "firebase": "13.4.0",
+    "firebase-admin": "14.6.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}

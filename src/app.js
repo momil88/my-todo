@@ -1,0 +1,264 @@
+import { initializeApp } from 'firebase/app';
+import { getAuth, connectAuthEmulator, signInWithCredential, GoogleAuthProvider, onAuthStateChanged, signInWithPopup, signInWithRedirect, getRedirectResult, signOut } from 'firebase/auth';
+import { initializeFirestore, connectFirestoreEmulator, persistentLocalCache, persistentMultipleTabManager, collection, doc, setDoc, updateDoc, deleteDoc, onSnapshot, getDoc, writeBatch } from 'firebase/firestore';
+import { getMessaging, getToken, deleteToken, isSupported } from 'firebase/messaging';
+import { firebaseConfig, vapidKey } from './config.js';
+
+const $ = id => document.getElementById(id);
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const db = initializeFirestore(app, { localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }) });
+
+// Local testing only: talk to the Firebase emulators instead of the real project.
+if (location.hostname === 'localhost' && new URLSearchParams(location.search).has('emulators')) {
+  connectAuthEmulator(auth, 'http://localhost:9099', { disableWarnings: true });
+  connectFirestoreEmulator(db, 'localhost', 8080);
+  window.__testSignIn = (sub, email) => signInWithCredential(auth, GoogleAuthProvider.credential(JSON.stringify({ sub, email, email_verified: true })));
+}
+
+const DEFAULT_TIMES = ['09:00', '13:00', '18:00'];
+let uid = null, items = [], unsub = null;
+let pri = localStorage.getItem('todo-pri') === 'later' ? 'later' : 'now';
+let undoFn = null, toastTimer = null;
+
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+const tasksCol = () => collection(db, 'users', uid, 'tasks');
+const status = t => { $('status').textContent = t; };
+
+// ---------- rendering ----------
+function setPri(p){
+  pri = p; localStorage.setItem('todo-pri', p);
+  $('pNow').setAttribute('aria-pressed', p === 'now');
+  $('pLater').setAttribute('aria-pressed', p === 'later');
+}
+
+function row(it){
+  const other = it.pri === 'now' ? 'Later' : 'Now';
+  return `<li data-id="${esc(it.id)}" class="${it.done ? 'done' : ''}">
+    <button class="tick" data-a="tick" aria-label="${it.done ? 'Mark not done' : 'Mark done'}"><span></span></button>
+    <div class="txt" data-a="edit">${esc(it.text)}</div>
+    <div class="acts">${it.done ? '' : `<button data-a="move" title="Move to ${other}">→ ${other}</button>`}<button data-a="del" aria-label="Delete">✕</button></div>
+  </li>`;
+}
+
+function render(){
+  if (document.querySelector('.txt[contenteditable="true"]')) return;
+  const open = items.filter(i => !i.done);
+  const byNew = (a, b) => (b.created || 0) - (a.created || 0);
+  const now = open.filter(i => i.pri === 'now').sort(byNew);
+  const later = open.filter(i => i.pri !== 'now').sort(byNew);
+  const done = items.filter(i => i.done).sort((a, b) => (b.doneAt || 0) - (a.doneAt || 0));
+  $('nowList').innerHTML = now.length ? now.map(row).join('') : '<li class="empty">Nothing urgent. Nice.</li>';
+  $('laterList').innerHTML = later.length ? later.map(row).join('') : '<li class="empty">Nothing waiting for later.</li>';
+  $('doneList').innerHTML = done.length ? done.map(row).join('') : '<li class="empty">Ticked items show up here.</li>';
+  $('nowN').textContent = now.length || '';
+  $('laterN').textContent = later.length || '';
+  $('doneN').textContent = done.length || '';
+  $('clearDone').hidden = !done.length;
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const doneToday = done.filter(i => (i.doneAt || 0) >= today.getTime()).length;
+  $('counts').textContent = `${now.length} now · ${later.length} later` + (doneToday ? ` · ${doneToday} done today` : '');
+  if (navigator.setAppBadge){ (now.length ? navigator.setAppBadge(now.length) : navigator.clearAppBadge()).catch(() => {}); }
+}
+
+// ---------- changes (Firestore queues them offline and syncs later) ----------
+const find = id => items.find(i => i.id === id);
+const clean = it => ({ text: it.text, pri: it.pri === 'later' ? 'later' : 'now', done: !!it.done, created: it.created || Date.now(), doneAt: it.doneAt || 0 });
+const fail = e => { console.error(e); toast('Couldn\'t save that change'); };
+const put = it => setDoc(doc(tasksCol(), it.id), clean(it)).catch(fail);
+const drop = it => deleteDoc(doc(tasksCol(), it.id)).catch(fail);
+
+function toast(msg, undo){
+  $('toastMsg').textContent = msg; undoFn = undo;
+  $('undoBtn').hidden = !undo;
+  $('toast').classList.add('on');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => $('toast').classList.remove('on'), 5000);
+}
+
+// ---------- sign in ----------
+const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+
+$('signIn').addEventListener('click', async () => {
+  const provider = new GoogleAuthProvider();
+  $('loginErr').textContent = '';
+  try {
+    if (standalone) await signInWithRedirect(auth, provider);
+    else await signInWithPopup(auth, provider);
+  } catch (e) {
+    if (/popup|operation-not-supported/.test(e.code || '')) return signInWithRedirect(auth, provider);
+    $('loginErr').textContent = 'Sign-in didn\'t work: ' + (e.code || e.message);
+  }
+});
+getRedirectResult(auth).catch(e => { $('loginErr').textContent = 'Sign-in didn\'t work: ' + (e.code || e.message); });
+
+$('logout').addEventListener('click', async () => {
+  await disablePush().catch(() => {});
+  await signOut(auth);
+});
+
+onAuthStateChanged(auth, user => {
+  if (unsub){ unsub(); unsub = null; }
+  if (!user){
+    uid = null; items = [];
+    $('app').hidden = true; $('login').hidden = false; status('');
+    return;
+  }
+  uid = user.uid;
+  $('login').hidden = true; $('app').hidden = false;
+  setPri(pri); render(); status('Syncing…');
+  unsub = onSnapshot(tasksCol(), { includeMetadataChanges: true }, snap => {
+    items = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    render();
+    status(snap.metadata.hasPendingWrites ? (navigator.onLine ? 'Saving…' : 'Offline, will sync later') : snap.metadata.fromCache ? 'Offline' : 'Synced');
+  }, e => { console.error(e); status('Can\'t load your list'); });
+  loadTimes(); pushState().catch(() => {});
+});
+
+// ---------- list events ----------
+$('pNow').addEventListener('click', () => setPri('now'));
+$('pLater').addEventListener('click', () => setPri('later'));
+$('addForm').addEventListener('submit', e => {
+  e.preventDefault();
+  const t = $('newText').value.trim();
+  if (!t || !uid) return;
+  put({ id: newId(), text: t.slice(0, 300), pri, done: false, created: Date.now(), doneAt: 0 });
+  $('newText').value = '';
+  $('newText').focus();
+});
+$('undoBtn').addEventListener('click', () => { if (undoFn) undoFn(); undoFn = null; $('toast').classList.remove('on'); });
+
+function startEdit(el, it){
+  if (el.isContentEditable) return;
+  el.contentEditable = 'true'; el.focus();
+  const r = document.createRange(); r.selectNodeContents(el); r.collapse(false);
+  const s = getSelection(); s.removeAllRanges(); s.addRange(r);
+  const finish = () => {
+    el.removeEventListener('blur', finish); el.removeEventListener('keydown', onKey);
+    el.contentEditable = 'false';
+    const t = el.textContent.trim();
+    if (t && t !== it.text) put({ ...find(it.id), text: t.slice(0, 300) });
+    render();
+  };
+  const onKey = e => { if (e.key === 'Enter'){ e.preventDefault(); el.blur(); } if (e.key === 'Escape'){ el.textContent = it.text; el.blur(); } };
+  el.addEventListener('blur', finish); el.addEventListener('keydown', onKey);
+}
+
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-a]'); if (!b) return;
+  const li = b.closest('li[data-id]'); if (!li) return;
+  const it = find(li.dataset.id); if (!it) return;
+  const prev = { ...it };
+  switch (b.dataset.a){
+    case 'tick':
+      put({ ...it, done: !it.done, doneAt: it.done ? 0 : Date.now() });
+      if (!it.done) toast('Done: ' + it.text.slice(0, 40), () => put(prev));
+      break;
+    case 'move':
+      put({ ...it, pri: it.pri === 'now' ? 'later' : 'now' });
+      toast('Moved to ' + (prev.pri === 'now' ? 'Later' : 'Now'), () => put(prev));
+      break;
+    case 'del':
+      drop(it); toast('Deleted', () => put(prev));
+      break;
+    case 'edit':
+      if (!it.done) startEdit(b, it);
+  }
+});
+
+$('clearDone').addEventListener('click', () => {
+  const gone = items.filter(i => i.done);
+  const batch = writeBatch(db);
+  gone.forEach(g => batch.delete(doc(tasksCol(), g.id)));
+  batch.commit().catch(fail);
+  toast(`Cleared ${gone.length} done`, () => gone.forEach(put));
+});
+
+// ---------- reminder times ----------
+let times = [];
+function renderTimes(){
+  $('times').innerHTML = times.map((t, i) => `<label><input type="time" value="${esc(t)}" data-i="${i}" aria-label="Reminder ${i + 1}"><button type="button" data-rm="${i}" aria-label="Remove">✕</button></label>`).join('')
+    || '<span class="soft">No reminder times set.</span>';
+}
+$('times').addEventListener('input', e => { if (e.target.dataset.i != null) times[+e.target.dataset.i] = e.target.value; });
+$('times').addEventListener('click', e => { if (e.target.dataset.rm != null){ times.splice(+e.target.dataset.rm, 1); renderTimes(); } });
+$('addTime').addEventListener('click', () => { if (times.length < 6){ times.push('12:00'); renderTimes(); } });
+$('saveTimes').addEventListener('click', async () => {
+  const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  times = [...new Set(times.filter(t => /^\d\d:\d\d$/.test(t)))].sort();
+  renderTimes();
+  try {
+    await setDoc(doc(db, 'users', uid), { times, tz }, { merge: true });
+    $('timesMsg').textContent = 'Saved. Times are in ' + tz.replace(/_/g, ' ') + '.';
+  } catch (e) { console.error(e); $('timesMsg').textContent = 'Couldn\'t save. Check your connection.'; }
+});
+async function loadTimes(){
+  try {
+    const snap = await getDoc(doc(db, 'users', uid));
+    if (snap.exists() && Array.isArray(snap.data().times)) times = snap.data().times;
+    else {
+      times = [...DEFAULT_TIMES];
+      await setDoc(doc(db, 'users', uid), { times, tz: Intl.DateTimeFormat().resolvedOptions().timeZone }, { merge: true });
+    }
+  } catch (e) { console.error(e); times = [...DEFAULT_TIMES]; }
+  renderTimes();
+}
+
+// ---------- push notifications ----------
+let swReg = null;
+const swReady = 'serviceWorker' in navigator
+  ? navigator.serviceWorker.register('/sw.js').then(r => (swReg = r)).catch(e => { console.error(e); return null; })
+  : Promise.resolve(null);
+
+async function pushState(){
+  const st = $('pushState');
+  $('iosHint').hidden = !(isIOS && !standalone);
+  const supported = await isSupported().catch(() => false);
+  if (!supported || !('Notification' in window) || !(await swReady)){
+    st.textContent = isIOS && !standalone ? 'Add this app to your Home Screen first (see below).' : 'This browser can\'t show reminders.';
+    $('enablePush').disabled = true; $('testPush').disabled = true; return;
+  }
+  if (Notification.permission === 'denied'){
+    st.textContent = 'Notifications are blocked for this app. Allow them in your phone or browser settings, then come back.';
+    $('enablePush').disabled = true; return;
+  }
+  const on = !!localStorage.getItem('todo-fcm-token') && Notification.permission === 'granted';
+  st.textContent = on ? 'Reminders are on for this device.' : 'Reminders are off for this device.';
+  $('enablePush').textContent = on ? 'Turn off reminders on this device' : 'Turn on reminders on this device';
+  $('enablePush').dataset.on = on ? '1' : '';
+  $('enablePush').disabled = false; $('testPush').disabled = false;
+}
+
+async function enablePush(){
+  const perm = await Notification.requestPermission();
+  if (perm !== 'granted') return;
+  const token = await getToken(getMessaging(app), { vapidKey, serviceWorkerRegistration: await swReady });
+  await setDoc(doc(db, 'users', uid, 'tokens', token), { created: Date.now(), device: navigator.userAgent.slice(0, 200) });
+  localStorage.setItem('todo-fcm-token', token);
+  toast('Reminders are on');
+}
+async function disablePush(){
+  const token = localStorage.getItem('todo-fcm-token');
+  if (!token) return;
+  localStorage.removeItem('todo-fcm-token');
+  if (uid) await deleteDoc(doc(db, 'users', uid, 'tokens', token)).catch(() => {});
+  await deleteToken(getMessaging(app)).catch(() => {});
+}
+
+$('enablePush').addEventListener('click', async () => {
+  const btn = $('enablePush'); btn.disabled = true;
+  try { if (btn.dataset.on) await disablePush(); else await enablePush(); }
+  catch (e) { console.error(e); $('pushState').textContent = 'Something went wrong: ' + (e.code || e.message); btn.disabled = false; return; }
+  await pushState().catch(() => {});
+});
+
+$('testPush').addEventListener('click', async () => {
+  const reg = await swReady;
+  if (!reg || Notification.permission !== 'granted'){ toast('Turn on reminders first'); return; }
+  const now = items.filter(i => !i.done && i.pri === 'now');
+  reg.showNotification(now.length ? `${now.length} thing${now.length === 1 ? '' : 's'} to do now` : 'Nothing urgent right now', {
+    body: now.slice(0, 3).map(i => '• ' + i.text).join('\n') || 'This is what your daily reminders look like.',
+    icon: '/icon-192.png', tag: 'todo-reminder',
+  });
+});

@@ -1,0 +1,37 @@
+name: Send reminders
+on:
+  schedule:
+    - cron: "*/30 * * * *"   # every 30 minutes; the script decides whether a reminder is due
+  workflow_dispatch:
+    inputs:
+      test:
+        description: "Send a test reminder to all my devices now"
+        type: boolean
+        default: true
+concurrency:
+  group: reminders
+jobs:
+  send:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check setup
+        id: check
+        env:
+          SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          if [ -z "$SA" ]; then echo "FIREBASE_SERVICE_ACCOUNT secret not added yet, skipping."; echo "ready=no" >> "$GITHUB_OUTPUT"; else echo "ready=yes" >> "$GITHUB_OUTPUT"; fi
+      - if: steps.check.outputs.ready == 'yes'
+        uses: actions/checkout@v4
+      - if: steps.check.outputs.ready == 'yes'
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - if: steps.check.outputs.ready == 'yes'
+        run: npm ci --omit=dev
+      - if: steps.check.outputs.ready == 'yes'
+        run: node reminders/send.mjs
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          FORCE: ${{ github.event_name == 'workflow_dispatch' && inputs.test }}

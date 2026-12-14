@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>To-Do</title>
+<meta name="theme-color" content="#d83a22">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icon-192.png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="To-Do">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>My to-do list</h1>
+    <div class="status" id="status">Loading…</div>
+  </header>
+
+  <!-- Sign-in screen -->
+  <div id="login" class="login" hidden>
+    <p>Sign in with your Google account to open your list. You only need to do this once on each device.</p>
+    <button class="go" type="button" id="signIn">Sign in with Google</button>
+    <p class="err" id="loginErr" role="alert"></p>
+  </div>
+
+  <main id="app" hidden>
+    <div class="counts" id="counts">&nbsp;</div>
+    <form class="add" id="addForm" autocomplete="off">
+      <input id="newText" placeholder="Add something to do…" aria-label="New task" maxlength="300" enterkeyhint="done">
+      <div class="seg" role="group" aria-label="Priority">
+        <button type="button" class="n" id="pNow" aria-pressed="true">Now</button>
+        <button type="button" class="l" id="pLater" aria-pressed="false">Later</button>
+      </div>
+      <button class="go" type="submit">Add</button>
+    </form>
+
+    <section class="grp" id="nowSec"><h2><span>Now</span><span id="nowN"></span></h2><ul id="nowList"></ul></section>
+    <section class="grp" id="laterSec"><h2><span>Later</span><span id="laterN"></span></h2><ul id="laterList"></ul></section>
+
+    <details class="done" id="doneBox">
+      <summary><span>Done</span><span id="doneN" class="soft"></span></summary>
+      <ul id="doneList"></ul>
+      <button class="clear" id="clearDone" type="button">Clear all done items</button>
+    </details>
+
+    <details class="panel" id="remindBox">
+      <summary>Reminders</summary>
+      <div class="pbody">
+        <p class="soft">Each device with reminders turned on gets a nudge at these times every day, showing what's in Now. Nudges can arrive up to about half an hour late.</p>
+        <div id="times" class="times"></div>
+        <div class="row">
+          <button type="button" class="ghost" id="addTime">Add a time</button>
+          <button type="button" class="ghost" id="saveTimes">Save times</button>
+        </div>
+        <p class="soft" id="timesMsg" role="status"></p>
+        <hr>
+        <p id="pushState" class="soft"></p>
+        <div class="row">
+          <button type="button" class="go" id="enablePush">Turn on reminders on this device</button>
+          <button type="button" class="ghost" id="testPush">Show a sample</button>
+        </div>
+        <p class="soft" id="iosHint" hidden>On iPhone, reminders only work after you add this app to your Home Screen: tap <b>Share</b>, then <b>Add to Home Screen</b>, then open it from there and tap the button above.</p>
+      </div>
+    </details>
+
+    <details class="panel">
+      <summary>Install on your phone and computer</summary>
+      <div class="pbody">
+        <p><b>iPhone:</b> open this page in Safari, tap <b>Share</b>, then <b>Add to Home Screen</b>.</p>
+        <p><b>Android:</b> open it in Chrome, tap <b>⋮</b>, then <b>Install app</b> or <b>Add to Home screen</b>.</p>
+        <p><b>Computer:</b> in Chrome, click the install icon at the right end of the address bar (or <b>⋮</b> → <b>Cast, save and share</b> → <b>Install page as app</b>). It opens in its own window.</p>
+        <button type="button" class="ghost" id="logout">Sign out on this device</button>
+      </div>
+    </details>
+  </main>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"><span id="toastMsg"></span><button type="button" id="undoBtn">Undo</button></div>
+<script type="module" src="/app.js"></script>
+</body>
+</html>

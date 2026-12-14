@@ -1,0 +1,7 @@
+node_modules
+.firebase
+*-debug.log
+service-account*.json
+public/app.js
+public/sw.js
+firestore-debug.log
