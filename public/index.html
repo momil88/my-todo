@@ -31,7 +31,7 @@
   <main id="app" hidden>
     <div class="counts" id="counts">&nbsp;</div>
     <form class="add" id="addForm" autocomplete="off">
-      <input id="newText" placeholder="Add something to do…" aria-label="New task" maxlength="300" enterkeyhint="done">
+      <input id="newText" placeholder="Add something to do…" aria-label="New task" maxlength="500" enterkeyhint="done">
       <div class="seg" role="group" aria-label="Priority">
         <button type="button" class="p-urgent" data-pri="urgent" aria-pressed="true">Urgent</button>
         <button type="button" class="p-general" data-pri="general" aria-pressed="false">General</button>
@@ -43,8 +43,8 @@
     <details class="panel paste" id="pasteBox">
       <summary>Paste a list</summary>
       <div class="pbody">
-        <p class="soft">Paste several tasks, one per line, for example from a Google Keep note. Checkboxes and bullets are removed, and ticked items are skipped. They're added with the priority picked above.</p>
-        <textarea id="pasteText" rows="6" placeholder="☐ Call the bank&#10;☐ Buy printer ink&#10;☐ Book dentist"></textarea>
+        <p class="soft">Paste several tasks, one per line, for example from a Google Keep note. Indented lines become subtasks of the line above. Checkboxes and bullets are removed, and ticked items are skipped. They're added with the priority picked above.</p>
+        <textarea id="pasteText" rows="6" placeholder="☐ Call the bank&#10;☐ Topics&#10;    ☐ First subtopic&#10;    ☐ Second subtopic"></textarea>
         <div class="row"><button type="button" class="go" id="pasteAdd">Add these</button><span class="soft" id="pasteCount"></span></div>
       </div>
     </details>

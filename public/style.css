@@ -71,3 +71,17 @@ hr{border:0;border-top:1px solid var(--line);margin:14px 0}
 .toast.on{transform:translate(-50%,0)}
 .toast button{font:inherit;font-weight:700;border:0;background:none;color:var(--bg);text-decoration:underline;cursor:pointer;min-height:36px;padding:0 8px}
 @media(prefers-reduced-motion:reduce){.toast{transition:none}}
+ul.subs{grid-column:2/-1;padding:0 0 8px;margin-top:-4px}
+li.sub{grid-template-columns:36px minmax(0,1fr) auto;border-top:0;padding:0}
+.tick.small{width:36px;height:36px}
+.tick.small span{width:18px;height:18px;border-width:1.5px}
+li.sub.done .tick span{background:var(--soft);border-color:var(--soft)}
+li.sub.done .tick span::after{width:4px;height:8px;border-width:0 2px 2px 0}
+li.sub .txt{padding:6px 4px;font-size:15px}
+li.sub.done .txt{text-decoration:line-through;color:var(--soft)}
+.sdel{border:0;background:none;color:var(--soft);font-size:12px;min-width:36px;height:36px;cursor:pointer}
+.tick.prog span{width:auto;min-width:30px;height:24px;border-radius:12px;padding:0 5px;font-size:12px;font-weight:800;border-width:2px;cursor:default}
+li.has-subs.done .tick.prog span{background:var(--soft);border-color:var(--soft);color:var(--bg)}
+li.has-subs.done .tick.prog span::after{display:none}
+.subin{width:100%;height:40px;font-size:16px;margin:2px 0 4px 36px;width:calc(100% - 36px)}
+li.sub.adding{display:block}

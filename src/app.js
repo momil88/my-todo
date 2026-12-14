@@ -3,6 +3,7 @@ import { getAuth, connectAuthEmulator, signInWithCredential, GoogleAuthProvider,
 import { initializeFirestore, connectFirestoreEmulator, persistentLocalCache, persistentMultipleTabManager, collection, doc, setDoc, updateDoc, deleteDoc, onSnapshot, getDoc, writeBatch } from 'firebase/firestore';
 import { getMessaging, getToken, deleteToken, isSupported } from 'firebase/messaging';
 import { firebaseConfig, vapidKey } from './config.js';
+import { parseList } from './parse.js';
 
 const $ = id => document.getElementById(id);
 const app = initializeApp(firebaseConfig);
@@ -23,7 +24,7 @@ const LABEL = Object.fromEntries(PRIS);
 // Older items used "now" / "later".
 const normPri = p => p === 'now' ? 'urgent' : p === 'later' ? 'general' : LABEL[p] ? p : 'general';
 let pri = normPri(localStorage.getItem('todo-pri') || 'urgent');
-let undoFn = null, toastTimer = null;
+let undoFn = null, toastTimer = null, addingSubFor = null;
 
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -36,17 +37,33 @@ function setPri(p){
   document.querySelectorAll('.seg [data-pri]').forEach(b => b.setAttribute('aria-pressed', b.dataset.pri === pri));
 }
 
+function subRow(it, sb){
+  return `<li class="sub${sb.done ? ' done' : ''}" data-sid="${esc(sb.id)}">
+    <button class="tick small" data-a="stick" aria-label="${sb.done ? 'Mark not done' : 'Mark done'}"><span></span></button>
+    <div class="txt" data-a="sedit">${esc(sb.text)}</div>
+    <button class="sdel" data-a="sdel" aria-label="Delete subtask" title="Delete subtask">✕</button>
+  </li>`;
+}
+
 function row(it){
+  const subs = it.subs || [];
+  const nDone = subs.filter(x => x.done).length;
   const sel = it.done ? '' : `<select class="pri" data-a="pri" aria-label="Change priority" title="Change priority"><option value="" selected disabled hidden>Move</option>${PRIS.filter(([k]) => k !== it.pri).map(([k, l]) => `<option value="${k}">To ${l}</option>`).join('')}</select>`;
-  return `<li data-id="${esc(it.id)}" class="${it.done ? 'done' : ''}">
-    <button class="tick" data-a="tick" aria-label="${it.done ? 'Mark not done' : 'Mark done'}"><span></span></button>
+  const tick = subs.length
+    ? `<div class="tick prog" title="Finishes when all its subtasks are ticked" aria-label="${nDone} of ${subs.length} subtasks done"><span>${nDone}/${subs.length}</span></div>`
+    : `<button class="tick" data-a="tick" aria-label="${it.done ? 'Mark not done' : 'Mark done'}"><span></span></button>`;
+  const showSubs = subs.length || addingSubFor === it.id;
+  return `<li data-id="${esc(it.id)}" class="${it.done ? 'done' : ''}${subs.length ? ' has-subs' : ''}">
+    ${tick}
     <div class="txt" data-a="edit">${esc(it.text)}</div>
-    <div class="acts">${sel}${it.done ? '' : '<button data-a="rename" aria-label="Rename" title="Rename">✎</button>'}<button data-a="del" aria-label="Delete" title="Delete">✕</button></div>
+    <div class="acts">${sel}${it.done ? '' : '<button data-a="addsub" aria-label="Add subtask" title="Add subtask">＋</button><button data-a="rename" aria-label="Rename" title="Rename">✎</button>'}<button data-a="del" aria-label="Delete" title="Delete">✕</button></div>
+    ${showSubs ? `<ul class="subs">${subs.map(sb => subRow(it, sb)).join('')}${addingSubFor === it.id ? '<li class="sub adding"><input class="subin" id="subIn" maxlength="500" placeholder="New subtask, then Enter" enterkeyhint="done"></li>' : ''}</ul>` : ''}
   </li>`;
 }
 
 function render(){
   if (document.querySelector('.txt[contenteditable="true"]')) return;
+  if (document.activeElement && document.activeElement.id === 'subIn' && document.activeElement.value) return;
   const open = items.filter(i => !i.done);
   const byNew = (a, b) => (b.created || 0) - (a.created || 0);
   const empty = { urgent: 'Nothing urgent. Nice.', general: 'Nothing here right now.', longterm: 'No long-term plans yet.' };
@@ -70,7 +87,13 @@ function render(){
 
 // ---------- changes (Firestore queues them offline and syncs later) ----------
 const find = id => items.find(i => i.id === id);
-const clean = it => ({ text: it.text, pri: normPri(it.pri), done: !!it.done, created: it.created || Date.now(), doneAt: it.doneAt || 0 });
+const cleanSubs = subs => (Array.isArray(subs) ? subs : []).slice(0, 100).map(x => ({ id: String(x.id), text: String(x.text).slice(0, 500), done: !!x.done }));
+const clean = it => ({ text: it.text, pri: normPri(it.pri), done: !!it.done, created: it.created || Date.now(), doneAt: it.doneAt || 0, subs: cleanSubs(it.subs) });
+// A task with subtasks is done exactly when all of them are.
+function withSubs(it, subs){
+  const done = subs.length ? subs.every(x => x.done) : !!it.done;
+  return { ...it, subs, done, doneAt: done ? (it.done ? it.doneAt : Date.now()) : 0 };
+}
 const fail = e => { console.error(e); toast('Couldn\'t save that change'); };
 const put = it => setDoc(doc(tasksCol(), it.id), clean(it)).catch(fail);
 const drop = it => deleteDoc(doc(tasksCol(), it.id)).catch(fail);
@@ -134,24 +157,10 @@ onAuthStateChanged(auth, user => {
 document.querySelectorAll('.seg [data-pri]').forEach(b => b.addEventListener('click', () => setPri(b.dataset.pri)));
 
 // ---------- paste a list ----------
-const CHECKED = /^\s*(?:[-*+]\s*)?(?:\[[xX]\]|[☑☒✓✔✅])/;
-function parseList(text){
-  let skipped = 0;
-  const tasks = [];
-  for (const raw of text.split(/\r?\n/)){
-    if (!raw.trim()) continue;
-    if (CHECKED.test(raw)){ skipped++; continue; }
-    const t = raw
-      .replace(/^\s*(?:[-*+•·]\s*)?(?:\[ ?\]|[☐□○◯▢⬜])\s*/, '')   // checkbox with optional bullet
-      .replace(/^\s*(?:[-*+•·▪►]|\d{1,3}[.)])\s+/, '')               // bullet or number
-      .trim();
-    if (t) tasks.push(t.slice(0, 300));
-  }
-  return { tasks, skipped };
-}
 function updatePasteCount(){
   const { tasks, skipped } = parseList($('pasteText').value);
-  $('pasteCount').textContent = tasks.length ? `${tasks.length} task${tasks.length === 1 ? '' : 's'} as ${LABEL[pri]}` + (skipped ? `, ${skipped} ticked skipped` : '') : '';
+  const nSub = tasks.reduce((a, t) => a + t.subs.length, 0);
+  $('pasteCount').textContent = tasks.length ? `${tasks.length} task${tasks.length === 1 ? '' : 's'}` + (nSub ? ` with ${nSub} subtask${nSub === 1 ? '' : 's'}` : '') + ` as ${LABEL[pri]}` + (skipped ? `, ${skipped} ticked skipped` : '') : '';
 }
 $('pasteText').addEventListener('input', updatePasteCount);
 document.querySelectorAll('.seg [data-pri]').forEach(b => b.addEventListener('click', updatePasteCount));
@@ -161,7 +170,8 @@ $('pasteAdd').addEventListener('click', () => {
   if (!tasks.length){ toast('Nothing to add'); return; }
   const batch = writeBatch(db);
   const base = Date.now();
-  const added = tasks.map((text, i) => ({ id: newId() + i, text, pri, done: false, created: base + tasks.length - i, doneAt: 0 }));
+  const added = tasks.map((t, i) => ({ id: newId() + i, text: t.text, pri, done: false, created: base + tasks.length - i, doneAt: 0,
+    subs: t.subs.map((x, j) => ({ id: newId() + i + 's' + j, text: x, done: false })) }));
   added.forEach(it => batch.set(doc(tasksCol(), it.id), clean(it)));
   batch.commit().catch(fail);
   $('pasteText').value = ''; updatePasteCount();
@@ -174,13 +184,13 @@ $('addForm').addEventListener('submit', e => {
   e.preventDefault();
   const t = $('newText').value.trim();
   if (!t || !uid) return;
-  put({ id: newId(), text: t.slice(0, 300), pri, done: false, created: Date.now(), doneAt: 0 });
+  put({ id: newId(), text: t.slice(0, 500), pri, done: false, created: Date.now(), doneAt: 0 });
   $('newText').value = '';
   $('newText').focus();
 });
 $('undoBtn').addEventListener('click', () => { if (undoFn) undoFn(); undoFn = null; $('toast').classList.remove('on'); });
 
-function startEdit(el, it){
+function startEdit(el, it, onSave){
   if (el.isContentEditable) return;
   el.contentEditable = 'true'; el.focus();
   const r = document.createRange(); r.selectNodeContents(el); r.collapse(false);
@@ -189,7 +199,7 @@ function startEdit(el, it){
     el.removeEventListener('blur', finish); el.removeEventListener('keydown', onKey);
     el.contentEditable = 'false';
     const t = el.textContent.trim();
-    if (t && t !== it.text) put({ ...find(it.id), text: t.slice(0, 300) });
+    if (t && t !== it.text){ if (onSave) onSave(t.slice(0, 500)); else put({ ...find(it.id), text: t.slice(0, 500) }); }
     render();
   };
   const onKey = e => { if (e.key === 'Enter'){ e.preventDefault(); el.blur(); } if (e.key === 'Escape'){ el.textContent = it.text; el.blur(); } };
@@ -200,8 +210,31 @@ document.addEventListener('click', e => {
   const b = e.target.closest('[data-a]'); if (!b) return;
   const li = b.closest('li[data-id]'); if (!li) return;
   const it = find(li.dataset.id); if (!it) return;
-  const prev = { ...it };
+  const prev = { ...it, subs: (it.subs || []).map(x => ({ ...x })) };
+  const sid = b.closest('[data-sid]')?.dataset.sid;
+  const subs = (it.subs || []).map(x => ({ ...x }));
+  const sb = subs.find(x => x.id === sid);
   switch (b.dataset.a){
+    case 'stick': {
+      if (!sb) return;
+      sb.done = !sb.done;
+      const next = withSubs(it, subs);
+      put(next);
+      if (next.done && !it.done) toast('All done: ' + it.text.slice(0, 40), () => put(prev));
+      return;
+    }
+    case 'sedit':
+      if (sb && !it.done) startEdit(b, sb, t => put(withSubs(it, (find(it.id).subs || []).map(x => x.id === sid ? { ...x, text: t } : x))));
+      return;
+    case 'sdel':
+      if (!sb) return;
+      put(withSubs(it, subs.filter(x => x.id !== sid)));
+      toast('Subtask deleted', () => put(prev));
+      return;
+    case 'addsub':
+      addingSubFor = it.id; render();
+      setTimeout(() => $('subIn') && $('subIn').focus(), 0);
+      return;
     case 'tick':
       put({ ...it, done: !it.done, doneAt: it.done ? 0 : Date.now() });
       if (!it.done) toast('Done: ' + it.text.slice(0, 40), () => put(prev));
@@ -215,6 +248,21 @@ document.addEventListener('click', e => {
     case 'edit':
       if (!it.done) startEdit(b, it);
   }
+});
+
+document.addEventListener('keydown', e => {
+  if (e.target.id !== 'subIn') return;
+  if (e.key === 'Escape'){ addingSubFor = null; render(); return; }
+  if (e.key !== 'Enter') return;
+  e.preventDefault();
+  const t = e.target.value.trim(); const it = find(addingSubFor);
+  if (!t || !it){ addingSubFor = null; render(); return; }
+  e.target.value = '';
+  put(withSubs(it, [...(it.subs || []), { id: newId(), text: t.slice(0, 500), done: false }]));
+  setTimeout(() => $('subIn') && $('subIn').focus(), 50);
+});
+document.addEventListener('focusout', e => {
+  if (e.target.id === 'subIn' && !e.target.value.trim()) setTimeout(() => { if (document.activeElement?.id !== 'subIn'){ addingSubFor = null; render(); } }, 150);
 });
 
 document.addEventListener('change', e => {
