@@ -29,6 +29,11 @@
   </div>
 
   <main id="app" hidden>
+    <nav class="tabs" role="tablist" aria-label="Views">
+      <button type="button" role="tab" id="tab-todo" data-view="todo" aria-selected="true">To-do</button>
+      <button type="button" role="tab" id="tab-ideas" data-view="ideas" aria-selected="false">Ideas <span id="ideasN" class="soft"></span></button>
+    </nav>
+    <div id="view-todo">
     <div class="counts" id="counts">&nbsp;</div>
     <form class="add" id="addForm" autocomplete="off">
       <input id="newText" placeholder="Add something to do…" aria-label="New task" maxlength="500" enterkeyhint="done">
@@ -59,6 +64,15 @@
       <button class="clear" id="clearDone" type="button">Clear all done items</button>
     </details>
 
+    </div>
+
+    <div id="view-ideas" hidden>
+      <form class="ideaAdd" id="ideaForm" autocomplete="off">
+        <textarea id="ideaText" rows="3" maxlength="5000" placeholder="Jot down an idea…" aria-label="New idea"></textarea>
+        <div class="row"><button class="go" type="submit">Save idea</button><input id="ideaSearch" type="search" placeholder="Search ideas" aria-label="Search ideas"></div>
+      </form>
+      <ul class="ideas" id="ideaList"></ul>
+    </div>
     <details class="panel" id="remindBox">
       <summary>Reminders</summary>
       <div class="pbody">

@@ -85,3 +85,16 @@ li.has-subs.done .tick.prog span{background:var(--soft);border-color:var(--soft)
 li.has-subs.done .tick.prog span::after{display:none}
 .subin{width:100%;height:40px;font-size:16px;margin:2px 0 4px 36px;width:calc(100% - 36px)}
 li.sub.adding{display:block}
+.tabs{display:flex;gap:4px;margin:14px 0 4px;border-bottom:1.5px solid var(--line)}
+.tabs button{font:inherit;font-weight:800;font-size:16px;border:0;background:none;color:var(--soft);padding:10px 16px;min-height:44px;cursor:pointer;border-bottom:3px solid transparent;margin-bottom:-1.5px}
+.tabs button[aria-selected=true]{color:var(--ink);border-bottom-color:var(--ink)}
+.ideaAdd{margin-top:14px}
+.ideaAdd .row{justify-content:space-between}
+.ideaAdd input[type=search]{flex:1 1 10em;max-width:18em;height:44px;font-size:16px}
+ul.ideas{padding:8px 0 0;display:grid;gap:10px}
+ul.ideas li{display:block;border:1px solid var(--line);border-radius:14px;padding:12px 14px 6px;background:color-mix(in srgb,#ffd228 12%,var(--bg));border-top:1px solid var(--line)}
+ul.ideas li.empty{background:none;border:0;padding:8px 2px}
+.itext{white-space:pre-wrap;overflow-wrap:anywhere;cursor:text;border-radius:6px;padding:2px}
+.itext[contenteditable=true]{outline:2px solid var(--ink);background:var(--bg)}
+.imeta{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:6px;font-size:13px;color:var(--soft)}
+.imeta .acts button{color:var(--soft)}

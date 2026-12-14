@@ -24,11 +24,12 @@ const LABEL = Object.fromEntries(PRIS);
 // Older items used "now" / "later".
 const normPri = p => p === 'now' ? 'urgent' : p === 'later' ? 'general' : LABEL[p] ? p : 'general';
 let pri = normPri(localStorage.getItem('todo-pri') || 'urgent');
-let undoFn = null, toastTimer = null, addingSubFor = null;
+let undoFn = null, toastTimer = null, addingSubFor = null, ideas = [], unsubIdeas = null, ideaQuery = '';
 
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 const tasksCol = () => collection(db, 'users', uid, 'tasks');
+const ideasCol = () => collection(db, 'users', uid, 'ideas');
 const status = t => { $('status').textContent = t; };
 
 // ---------- rendering ----------
@@ -129,6 +130,7 @@ $('logout').addEventListener('click', async () => {
 
 onAuthStateChanged(auth, user => {
   if (unsub){ unsub(); unsub = null; }
+  if (unsubIdeas){ unsubIdeas(); unsubIdeas = null; }
   if (!user){
     uid = null; items = [];
     $('app').hidden = true; $('login').hidden = false; status('');
@@ -150,6 +152,11 @@ onAuthStateChanged(auth, user => {
     render();
     status(snap.metadata.hasPendingWrites ? (navigator.onLine ? 'Saving…' : 'Offline, will sync later') : snap.metadata.fromCache ? 'Offline' : 'Synced');
   }, e => { console.error(e); status('Can\'t load your list'); });
+  unsubIdeas = onSnapshot(ideasCol(), snap => {
+    ideas = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    renderIdeas();
+  }, e => console.error(e));
+  showView(localStorage.getItem('todo-view') === 'ideas' || location.hash === '#ideas' ? 'ideas' : 'todo');
   loadTimes(); pushState().catch(() => {});
 });
 
@@ -279,6 +286,69 @@ $('clearDone').addEventListener('click', () => {
   gone.forEach(g => batch.delete(doc(tasksCol(), g.id)));
   batch.commit().catch(fail);
   toast(`Cleared ${gone.length} done`, () => gone.forEach(put));
+});
+
+// ---------- tabs ----------
+function showView(v){
+  for (const k of ['todo', 'ideas']){
+    $('view-' + k).hidden = k !== v;
+    $('tab-' + k).setAttribute('aria-selected', k === v);
+  }
+  localStorage.setItem('todo-view', v);
+}
+document.querySelectorAll('.tabs [data-view]').forEach(b => b.addEventListener('click', () => showView(b.dataset.view)));
+
+// ---------- ideas ----------
+const fmtDate = ms => {
+  const d = new Date(ms), now = new Date();
+  const opts = d.getFullYear() === now.getFullYear() ? { month: 'short', day: 'numeric' } : { month: 'short', day: 'numeric', year: 'numeric' };
+  return d.toDateString() === now.toDateString() ? 'Today ' + d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : d.toLocaleDateString([], opts);
+};
+const putIdea = it => setDoc(doc(ideasCol(), it.id), { text: String(it.text).slice(0, 5000), created: it.created || Date.now(), updated: Date.now() }).catch(fail);
+function renderIdeas(){
+  $('ideasN').textContent = ideas.length || '';
+  if (document.querySelector('.itext[contenteditable="true"]')) return;
+  const q = ideaQuery.toLowerCase();
+  const list = ideas.filter(i => !q || i.text.toLowerCase().includes(q)).sort((a, b) => (b.created || 0) - (a.created || 0));
+  $('ideaList').innerHTML = list.length ? list.map(i => `<li data-iid="${esc(i.id)}">
+      <div class="itext" data-i="edit">${esc(i.text)}</div>
+      <div class="imeta"><span>${esc(fmtDate(i.created || 0))}</span><span class="acts">
+        <button data-i="task" title="Add as a General task">→ Task</button><button data-i="edit" aria-label="Edit idea" title="Edit">✎</button><button data-i="del" aria-label="Delete idea" title="Delete">✕</button></span></div>
+    </li>`).join('') : `<li class="empty soft">${q ? 'No ideas match.' : 'No ideas yet. Jot one down above.'}</li>`;
+}
+$('ideaForm').addEventListener('submit', e => {
+  e.preventDefault();
+  const t = $('ideaText').value.trim();
+  if (!t || !uid) return;
+  putIdea({ id: newId(), text: t, created: Date.now() });
+  $('ideaText').value = '';
+  if (ideaQuery){ ideaQuery = ''; $('ideaSearch').value = ''; }
+});
+$('ideaText').addEventListener('keydown', e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) $('ideaForm').requestSubmit(); });
+$('ideaSearch').addEventListener('input', e => { ideaQuery = e.target.value.trim(); renderIdeas(); });
+$('ideaList').addEventListener('click', e => {
+  const b = e.target.closest('[data-i]'); if (!b) return;
+  const li = b.closest('[data-iid]'); const it = ideas.find(i => i.id === li?.dataset.iid); if (!it) return;
+  if (b.dataset.i === 'edit'){
+    const el = li.querySelector('.itext');
+    if (el.isContentEditable) return;
+    el.contentEditable = 'true'; el.focus();
+    const r = document.createRange(); r.selectNodeContents(el); r.collapse(false);
+    const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r);
+    el.addEventListener('blur', () => {
+      el.contentEditable = 'false';
+      const t = el.innerText.trim();
+      if (t && t !== it.text) putIdea({ ...it, text: t }); else renderIdeas();
+    }, { once: true });
+  } else if (b.dataset.i === 'del'){
+    deleteDoc(doc(ideasCol(), it.id)).catch(fail);
+    toast('Idea deleted', () => putIdea(it));
+  } else if (b.dataset.i === 'task'){
+    const first = it.text.split('\n')[0].slice(0, 500);
+    const id = newId();
+    put({ id, text: first, pri: 'general', done: false, created: Date.now(), doneAt: 0, subs: [] });
+    toast('Added to General', () => drop({ id }));
+  }
 });
 
 // ---------- reminder times ----------

@@ -7,7 +7,7 @@ import { firebaseConfig } from './config.js';
 const messaging = getMessaging(initializeApp(firebaseConfig));
 onBackgroundMessage(messaging, () => {});
 
-const CACHE = 'todo-v2';
+const CACHE = 'todo-v3';
 const SHELL = ['/', '/index.html', '/style.css', '/app.js', '/manifest.webmanifest', '/icon-192.png', '/icon-512.png', '/apple-touch-icon.png'];
 
 self.addEventListener('install', e => {
