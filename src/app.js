@@ -66,7 +66,7 @@ function row(it){
   return `<li data-id="${esc(it.id)}" class="${it.done ? 'done' : 'dr'}${subs.length ? ' has-subs' : ''}">
     ${it.done ? '' : grip('task')}${tickHtml(it)}
     <div class="txt" data-a="edit">${esc(it.text)}</div>
-    <div class="acts">${sel}${it.done ? '' : '<button data-a="addsub" aria-label="Add subtask" title="Add subtask">＋</button><button data-a="rename" aria-label="Rename" title="Rename">✎</button>'}<button data-a="del" aria-label="Delete" title="Delete">✕</button></div>
+    <div class="acts">${sel}${it.done ? '' : '<button data-a="addsub" aria-label="Add subtask" title="Add subtask">＋</button>'}<button data-a="del" aria-label="Delete" title="Delete">✕</button></div>
     ${showSubs ? `<ul class="subs">${subs.map(sb => subRow(it, sb)).join('')}${addingSubFor === it.id ? '<li class="sub adding"><input class="subin" id="subIn" maxlength="500" placeholder="New subtask, then Enter" enterkeyhint="next" autocomplete="off"></li>' : ''}</ul>` : ''}
   </li>`;
 }
@@ -256,9 +256,6 @@ document.addEventListener('click', e => {
     case 'tick':
       put({ ...it, done: !it.done, doneAt: it.done ? 0 : Date.now() });
       if (!it.done) toast('Done: ' + it.text.slice(0, 40), () => put(prev));
-      break;
-    case 'rename':
-      startEdit(li.querySelector('.txt'), it);
       break;
     case 'del':
       drop(it); toast('Deleted', () => put(prev));
