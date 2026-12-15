@@ -28,9 +28,12 @@ export function dueTimes(times, tz, sent, date = new Date()) {
   return { day, due };
 }
 
+// Same order as the app's list: dragged tasks have an "order" number, others go newest first.
+const ord = t => typeof t.order === 'number' ? t.order : -(t.created || 0);
+
 export function buildMessage(tasks) {
   const open = tasks.filter(t => !t.done);
-  const now = open.filter(t => t.pri === 'urgent' || t.pri === 'now').sort((a, b) => (b.created || 0) - (a.created || 0));
+  const now = open.filter(t => t.pri === 'urgent' || t.pri === 'now').sort((a, b) => ord(a) - ord(b));
   const later = open.length - now.length;
   if (now.length) {
     return {
