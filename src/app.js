@@ -1,7 +1,7 @@
 import { initializeApp } from 'firebase/app';
 import { getAuth, connectAuthEmulator, signInWithCredential, GoogleAuthProvider, onAuthStateChanged, signInWithPopup, signInWithRedirect, getRedirectResult, signOut } from 'firebase/auth';
 import { initializeFirestore, connectFirestoreEmulator, persistentLocalCache, persistentMultipleTabManager, collection, doc, setDoc, updateDoc, deleteDoc, onSnapshot, getDoc, writeBatch } from 'firebase/firestore';
-import { getMessaging, getToken, deleteToken, isSupported } from 'firebase/messaging';
+import { getMessaging, getToken, deleteToken, isSupported, onMessage } from 'firebase/messaging';
 import { firebaseConfig, vapidKey } from './config.js';
 import { parseList } from './parse.js';
 
@@ -404,6 +404,15 @@ async function pushState(){
   $('enablePush').dataset.on = on ? '1' : '';
   $('enablePush').disabled = false; $('testPush').disabled = false;
 }
+
+// While the app is open, Firebase hands reminders to the page instead of the worker.
+swReady.then(async reg => {
+  if (!reg || !(await isSupported().catch(() => false))) return;
+  onMessage(getMessaging(app), p => {
+    const d = p.data || {};
+    reg.showNotification(d.title || 'Check your to-do list', { body: d.body || '', icon: '/icon-192.png', badge: '/icon-192.png', tag: 'todo-reminder', renotify: true, data: { url: '/' } });
+  });
+});
 
 async function enablePush(){
   const perm = await Notification.requestPermission();

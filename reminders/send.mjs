@@ -78,7 +78,7 @@ async function main() {
     try { res = await fcm.sendEachForMulticast({
       tokens,
       webpush: {
-        notification: { title: msg.title, body: msg.body, icon: '/icon-192.png', tag: 'todo-reminder', renotify: true },
+        data: { title: msg.title, body: msg.body },
         headers: { Urgency: 'high', TTL: '3600' },
       },
     }); } catch (e) { console.log(`sending failed: ${e.message}`); continue; }
