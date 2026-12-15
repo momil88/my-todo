@@ -69,7 +69,7 @@ async function main() {
     const tokens = tokensSnap.docs.map(d => d.id);
     for (const t of due) sent[t] = day;
     await u.ref.set({ sent }, { merge: true });   // mark first so a slow run never double-sends
-    if (!tokens.length) { console.log(`user ${u.id}: due ${due.join(',')} but no devices`); continue; }
+    if (!tokens.length) { console.log(`due ${due.join(',')} but no devices`); continue; }
 
     const tasks = (await u.ref.collection('tasks').get()).docs.map(d => d.data());
     const msg = buildMessage(tasks);
@@ -81,7 +81,7 @@ async function main() {
         notification: { title: msg.title, body: msg.body, icon: '/icon-192.png', tag: 'todo-reminder', renotify: true },
         headers: { Urgency: 'high', TTL: '3600' },
       },
-    }); } catch (e) { console.log(`user ${u.id}: sending failed: ${e.message}`); continue; }
+    }); } catch (e) { console.log(`sending failed: ${e.message}`); continue; }
     // Forget devices that uninstalled the app or turned notifications off.
     const stale = [];
     res.responses.forEach((r, i) => {
@@ -90,7 +90,7 @@ async function main() {
       else if (r.error) console.log('send error', code, r.error.message);
     });
     await Promise.all(stale.map(t => u.ref.collection('tokens').doc(t).delete()));
-    console.log(`user ${u.id}: sent "${msg.title}" to ${res.successCount}/${tokens.length} devices${stale.length ? `, removed ${stale.length} old` : ''}`);
+    console.log(`sent a reminder to ${res.successCount}/${tokens.length} devices${stale.length ? `, removed ${stale.length} old` : ''}`);
   }
 }
 

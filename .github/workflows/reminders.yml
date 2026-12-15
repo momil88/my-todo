@@ -8,6 +8,9 @@ on:
         description: "Send a test reminder to all my devices now"
         type: boolean
         default: true
+permissions:
+  contents: read
+  actions: write
 concurrency:
   group: reminders
 jobs:
@@ -35,3 +38,9 @@ jobs:
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
           FORCE: ${{ github.event_name == 'workflow_dispatch' && inputs.test }}
+      # GitHub pauses timers in public repos after 60 days without commits; this keeps it switched on.
+      - name: Keep the timer switched on
+        if: github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X PUT "repos/${{ github.repository }}/actions/workflows/reminders.yml/enable" || true
