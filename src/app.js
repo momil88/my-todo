@@ -156,7 +156,7 @@ onAuthStateChanged(auth, user => {
     ideas = snap.docs.map(d => ({ id: d.id, ...d.data() }));
     renderIdeas();
   }, e => console.error(e));
-  showView(localStorage.getItem('todo-view') === 'ideas' || location.hash === '#ideas' ? 'ideas' : 'todo');
+  showView(['ideas', 'settings'].includes(localStorage.getItem('todo-view')) ? localStorage.getItem('todo-view') : 'todo');
   loadTimes(); pushState().catch(() => {});
 });
 
@@ -167,23 +167,23 @@ document.querySelectorAll('.seg [data-pri]').forEach(b => b.addEventListener('cl
 function updatePasteCount(){
   const { tasks, skipped } = parseList($('pasteText').value);
   const nSub = tasks.reduce((a, t) => a + t.subs.length, 0);
-  $('pasteCount').textContent = tasks.length ? `${tasks.length} task${tasks.length === 1 ? '' : 's'}` + (nSub ? ` with ${nSub} subtask${nSub === 1 ? '' : 's'}` : '') + ` as ${LABEL[pri]}` + (skipped ? `, ${skipped} ticked skipped` : '') : '';
+  $('pasteCount').textContent = tasks.length ? `${tasks.length} task${tasks.length === 1 ? '' : 's'}` + (nSub ? ` with ${nSub} subtask${nSub === 1 ? '' : 's'}` : '') + ` as ${LABEL[$('pastePri').value]}` + (skipped ? `, ${skipped} ticked skipped` : '') : '';
 }
 $('pasteText').addEventListener('input', updatePasteCount);
-document.querySelectorAll('.seg [data-pri]').forEach(b => b.addEventListener('click', updatePasteCount));
+$('pastePri').addEventListener('change', updatePasteCount);
 $('pasteAdd').addEventListener('click', () => {
   if (!uid) return;
   const { tasks, skipped } = parseList($('pasteText').value);
   if (!tasks.length){ toast('Nothing to add'); return; }
   const batch = writeBatch(db);
   const base = Date.now();
-  const added = tasks.map((t, i) => ({ id: newId() + i, text: t.text, pri, done: false, created: base + tasks.length - i, doneAt: 0,
+  const ppri = $('pastePri').value;
+  const added = tasks.map((t, i) => ({ id: newId() + i, text: t.text, pri: ppri, done: false, created: base + tasks.length - i, doneAt: 0,
     subs: t.subs.map((x, j) => ({ id: newId() + i + 's' + j, text: x, done: false })) }));
   added.forEach(it => batch.set(doc(tasksCol(), it.id), clean(it)));
   batch.commit().catch(fail);
   $('pasteText').value = ''; updatePasteCount();
-  $('pasteBox').open = false;
-  toast(`Added ${added.length} to ${LABEL[pri]}` + (skipped ? `, skipped ${skipped} ticked` : ''), () => {
+  toast(`Added ${added.length} to ${LABEL[ppri]}` + (skipped ? `, skipped ${skipped} ticked` : ''), () => {
     const b = writeBatch(db); added.forEach(it => b.delete(doc(tasksCol(), it.id))); b.commit().catch(fail);
   });
 });
@@ -290,7 +290,7 @@ $('clearDone').addEventListener('click', () => {
 
 // ---------- tabs ----------
 function showView(v){
-  for (const k of ['todo', 'ideas']){
+  for (const k of ['todo', 'ideas', 'settings']){
     $('view-' + k).hidden = k !== v;
     $('tab-' + k).setAttribute('aria-selected', k === v);
   }

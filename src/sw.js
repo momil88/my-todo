@@ -12,7 +12,7 @@ onBackgroundMessage(messaging, payload => {
   });
 });
 
-const CACHE = 'todo-v4';
+const CACHE = 'todo-v5';
 const SHELL = ['/', '/index.html', '/style.css', '/app.js', '/manifest.webmanifest', '/icon-192.png', '/icon-512.png', '/apple-touch-icon.png'];
 
 self.addEventListener('install', e => {

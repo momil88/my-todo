@@ -98,3 +98,8 @@ ul.ideas li.empty{background:none;border:0;padding:8px 2px}
 .itext[contenteditable=true]{outline:2px solid var(--ink);background:var(--bg)}
 .imeta{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:6px;font-size:13px;color:var(--soft)}
 .imeta .acts button{color:var(--soft)}
+section.setting{margin-top:16px;border:1px solid var(--line);border-radius:16px;padding:4px 0 2px}
+section.setting h3{margin:0;padding:12px 16px 2px;font-size:17px;font-weight:800}
+.prow{display:flex;align-items:center;gap:8px;margin:4px 0 10px;font-size:15px}
+.prow select{font:inherit;font-size:16px;height:40px;padding:0 8px;border:1.5px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink)}
+.tabs button{padding:10px 12px}

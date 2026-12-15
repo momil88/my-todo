@@ -32,6 +32,7 @@
     <nav class="tabs" role="tablist" aria-label="Views">
       <button type="button" role="tab" id="tab-todo" data-view="todo" aria-selected="true">To-do</button>
       <button type="button" role="tab" id="tab-ideas" data-view="ideas" aria-selected="false">Ideas</button>
+      <button type="button" role="tab" id="tab-settings" data-view="settings" aria-selected="false">Settings</button>
     </nav>
     <div id="view-todo">
     <div class="counts" id="counts">&nbsp;</div>
@@ -45,14 +46,6 @@
       <button class="go" type="submit">Add</button>
     </form>
 
-    <details class="panel paste" id="pasteBox">
-      <summary>Paste a list</summary>
-      <div class="pbody">
-        <p class="soft">Paste several tasks, one per line, for example from a Google Keep note. Indented lines become subtasks of the line above. Checkboxes and bullets are removed, and ticked items are skipped. They're added with the priority picked above.</p>
-        <textarea id="pasteText" rows="6" placeholder="☐ Call the bank&#10;☐ Topics&#10;    ☐ First subtopic&#10;    ☐ Second subtopic"></textarea>
-        <div class="row"><button type="button" class="go" id="pasteAdd">Add these</button><span class="soft" id="pasteCount"></span></div>
-      </div>
-    </details>
 
     <section class="grp" id="sec-urgent"><h2><span>Urgent</span><span class="n"></span></h2><ul></ul></section>
     <section class="grp" id="sec-general"><h2><span>General</span><span class="n"></span></h2><ul></ul></section>
@@ -73,8 +66,18 @@
       </form>
       <ul class="ideas" id="ideaList"></ul>
     </div>
-    <details class="panel" id="remindBox">
-      <summary>Reminders</summary>
+    <div id="view-settings" hidden>
+    <section class="panel setting" id="pasteBox">
+      <h3>Paste a list</h3>
+      <div class="pbody">
+        <p class="soft">Paste several tasks, one per line, for example from a Google Keep note. Indented lines become subtasks of the line above. Checkboxes and bullets are removed, and ticked items are skipped. </p>
+        <label class="prow">Add them as <select id="pastePri" aria-label="Priority for pasted tasks"><option value="urgent">Urgent</option><option value="general" selected>General</option><option value="longterm">Long-term</option></select></label>
+        <textarea id="pasteText" rows="6" placeholder="☐ Call the bank&#10;☐ Topics&#10;    ☐ First subtopic&#10;    ☐ Second subtopic"></textarea>
+        <div class="row"><button type="button" class="go" id="pasteAdd">Add these</button><span class="soft" id="pasteCount"></span></div>
+      </div>
+    </section>
+    <section class="panel setting" id="remindBox">
+      <h3>Reminders</h3>
       <div class="pbody">
         <p class="soft">Each device with reminders turned on gets a nudge at these times every day, showing what's in Urgent. Nudges can arrive up to about half an hour late.</p>
         <div id="times" class="times"></div>
@@ -91,17 +94,17 @@
         </div>
         <p class="soft" id="iosHint" hidden>On iPhone, reminders only work after you add this app to your Home Screen: tap <b>Share</b>, then <b>Add to Home Screen</b>, then open it from there and tap the button above.</p>
       </div>
-    </details>
-
-    <details class="panel">
-      <summary>Install on your phone and computer</summary>
+    </section>
+    <section class="panel setting" id="installBox">
+      <h3>Install on your phone and computer</h3>
       <div class="pbody">
         <p><b>iPhone:</b> open this page in Safari, tap <b>Share</b>, then <b>Add to Home Screen</b>.</p>
         <p><b>Android:</b> open it in Chrome, tap <b>⋮</b>, then <b>Install app</b> or <b>Add to Home screen</b>.</p>
         <p><b>Computer:</b> in Chrome, click the install icon at the right end of the address bar (or <b>⋮</b> → <b>Cast, save and share</b> → <b>Install page as app</b>). It opens in its own window.</p>
         <button type="button" class="ghost" id="logout">Sign out on this device</button>
       </div>
-    </details>
+    </section>
+    </div>
   </main>
 </div>
 
