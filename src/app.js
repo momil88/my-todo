@@ -31,6 +31,9 @@ const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2
 const tasksCol = () => collection(db, 'users', uid, 'tasks');
 const ideasCol = () => collection(db, 'users', uid, 'ideas');
 const status = t => { $('status').textContent = t; };
+// List position: dragged tasks keep an "order" number; others sort newest first.
+const ord = i => typeof i.order === 'number' ? i.order : -(i.created || 0);
+let drag = null;
 
 // ---------- rendering ----------
 function setPri(p){
@@ -38,35 +41,42 @@ function setPri(p){
   document.querySelectorAll('.seg [data-pri]').forEach(b => b.setAttribute('aria-pressed', b.dataset.pri === pri));
 }
 
+const grip = what => `<button class="grip" type="button" aria-label="Drag to reorder ${what}" title="Drag to reorder"><span></span></button>`;
 function subRow(it, sb){
-  return `<li class="sub${sb.done ? ' done' : ''}" data-sid="${esc(sb.id)}">
+  return `<li class="sub${it.done ? '' : ' dr'}${sb.done ? ' done' : ''}" data-sid="${esc(sb.id)}">
+    ${it.done ? '' : grip('subtask')}
     <button class="tick small" data-a="stick" aria-label="${sb.done ? 'Mark not done' : 'Mark done'}"><span></span></button>
     <div class="txt" data-a="sedit">${esc(sb.text)}</div>
     <button class="sdel" data-a="sdel" aria-label="Delete subtask" title="Delete subtask">✕</button>
   </li>`;
 }
 
-function row(it){
+function tickHtml(it){
   const subs = it.subs || [];
   const nDone = subs.filter(x => x.done).length;
-  const sel = it.done ? '' : `<select class="pri" data-a="pri" aria-label="Change priority" title="Change priority"><option value="" selected disabled hidden>Move</option>${PRIS.filter(([k]) => k !== it.pri).map(([k, l]) => `<option value="${k}">To ${l}</option>`).join('')}</select>`;
-  const tick = subs.length
+  return subs.length
     ? `<div class="tick prog" title="Finishes when all its subtasks are ticked" aria-label="${nDone} of ${subs.length} subtasks done"><span>${nDone}/${subs.length}</span></div>`
     : `<button class="tick" data-a="tick" aria-label="${it.done ? 'Mark not done' : 'Mark done'}"><span></span></button>`;
+}
+
+function row(it){
+  const subs = it.subs || [];
+  const sel = it.done ? '' : `<select class="pri" data-a="pri" aria-label="Change priority" title="Change priority"><option value="" selected disabled hidden>Move</option>${PRIS.filter(([k]) => k !== it.pri).map(([k, l]) => `<option value="${k}">To ${l}</option>`).join('')}</select>`;
   const showSubs = subs.length || addingSubFor === it.id;
-  return `<li data-id="${esc(it.id)}" class="${it.done ? 'done' : ''}${subs.length ? ' has-subs' : ''}">
-    ${tick}
+  return `<li data-id="${esc(it.id)}" class="${it.done ? 'done' : 'dr'}${subs.length ? ' has-subs' : ''}">
+    ${it.done ? '' : grip('task')}${tickHtml(it)}
     <div class="txt" data-a="edit">${esc(it.text)}</div>
     <div class="acts">${sel}${it.done ? '' : '<button data-a="addsub" aria-label="Add subtask" title="Add subtask">＋</button><button data-a="rename" aria-label="Rename" title="Rename">✎</button>'}<button data-a="del" aria-label="Delete" title="Delete">✕</button></div>
-    ${showSubs ? `<ul class="subs">${subs.map(sb => subRow(it, sb)).join('')}${addingSubFor === it.id ? '<li class="sub adding"><input class="subin" id="subIn" maxlength="500" placeholder="New subtask, then Enter" enterkeyhint="done"></li>' : ''}</ul>` : ''}
+    ${showSubs ? `<ul class="subs">${subs.map(sb => subRow(it, sb)).join('')}${addingSubFor === it.id ? '<li class="sub adding"><input class="subin" id="subIn" maxlength="500" placeholder="New subtask, then Enter" enterkeyhint="next" autocomplete="off"></li>' : ''}</ul>` : ''}
   </li>`;
 }
 
 function render(){
   if (document.querySelector('.txt[contenteditable="true"]')) return;
-  if (document.activeElement && document.activeElement.id === 'subIn' && document.activeElement.value) return;
+  // Keep the subtask box (and the phone keyboard) open while typing, and don't redraw mid-drag.
+  if (drag || document.activeElement?.id === 'subIn') return;
   const open = items.filter(i => !i.done);
-  const byNew = (a, b) => (b.created || 0) - (a.created || 0);
+  const byNew = (a, b) => ord(a) - ord(b);
   const empty = { urgent: 'Nothing urgent. Nice.', general: 'Nothing here right now.', longterm: 'No long-term plans yet.' };
   const n = {};
   for (const [k] of PRIS){
@@ -89,7 +99,7 @@ function render(){
 // ---------- changes (Firestore queues them offline and syncs later) ----------
 const find = id => items.find(i => i.id === id);
 const cleanSubs = subs => (Array.isArray(subs) ? subs : []).slice(0, 100).map(x => ({ id: String(x.id), text: String(x.text).slice(0, 500), done: !!x.done }));
-const clean = it => ({ text: it.text, pri: normPri(it.pri), done: !!it.done, created: it.created || Date.now(), doneAt: it.doneAt || 0, subs: cleanSubs(it.subs) });
+const clean = it => ({ text: it.text, pri: normPri(it.pri), done: !!it.done, created: it.created || Date.now(), doneAt: it.doneAt || 0, subs: cleanSubs(it.subs), ...(typeof it.order === 'number' && isFinite(it.order) ? { order: it.order } : {}) });
 // A task with subtasks is done exactly when all of them are.
 function withSubs(it, subs){
   const done = subs.length ? subs.every(x => x.done) : !!it.done;
@@ -239,6 +249,7 @@ document.addEventListener('click', e => {
       toast('Subtask deleted', () => put(prev));
       return;
     case 'addsub':
+      if (document.activeElement?.id === 'subIn') document.activeElement.blur();
       addingSubFor = it.id; render();
       setTimeout(() => $('subIn') && $('subIn').focus(), 0);
       return;
@@ -257,19 +268,38 @@ document.addEventListener('click', e => {
   }
 });
 
+function addSub(id, text){
+  const it = find(id); if (!it) return null;
+  const sb = { id: newId(), text: text.slice(0, 500), done: false };
+  const next = withSubs(it, [...(it.subs || []), sb]);
+  put(next);
+  return { next, sb };
+}
 document.addEventListener('keydown', e => {
   if (e.target.id !== 'subIn') return;
-  if (e.key === 'Escape'){ addingSubFor = null; render(); return; }
-  if (e.key !== 'Enter') return;
+  if (e.key === 'Escape'){ e.target.value = ''; addingSubFor = null; e.target.blur(); render(); return; }
+  if (e.key !== 'Enter' || e.isComposing) return;
   e.preventDefault();
-  const t = e.target.value.trim(); const it = find(addingSubFor);
-  if (!t || !it){ addingSubFor = null; render(); return; }
-  e.target.value = '';
-  put(withSubs(it, [...(it.subs || []), { id: newId(), text: t.slice(0, 500), done: false }]));
-  setTimeout(() => $('subIn') && $('subIn').focus(), 50);
+  const inp = e.target, t = inp.value.trim();
+  const li = inp.closest('li[data-id]');
+  if (!t){ addingSubFor = null; inp.blur(); render(); return; }
+  const r = addSub(li.dataset.id, t); if (!r) return;
+  // Add the row in place, so the same box stays focused and ready for the next subtask.
+  inp.value = '';
+  inp.closest('li.adding').insertAdjacentHTML('beforebegin', subRow(r.next, r.sb));
+  li.classList.add('has-subs');
+  li.querySelector(':scope > .tick').outerHTML = tickHtml(r.next);
+  inp.focus();
 });
 document.addEventListener('focusout', e => {
-  if (e.target.id === 'subIn' && !e.target.value.trim()) setTimeout(() => { if (document.activeElement?.id !== 'subIn'){ addingSubFor = null; render(); } }, 150);
+  if (e.target.id !== 'subIn') return;
+  const inp = e.target, id = inp.closest('li[data-id]')?.dataset.id, t = inp.value.trim();
+  setTimeout(() => {
+    if (document.activeElement === inp) return;
+    if (t && id) addSub(id, t);   // tapped away with text still in the box: keep it
+    if (addingSubFor === id) addingSubFor = null;
+    render();
+  }, 150);
 });
 
 document.addEventListener('change', e => {
@@ -286,6 +316,88 @@ $('clearDone').addEventListener('click', () => {
   gone.forEach(g => batch.delete(doc(tasksCol(), g.id)));
   batch.commit().catch(fail);
   toast(`Cleared ${gone.length} done`, () => gone.forEach(put));
+});
+
+// ---------- drag to reorder (tasks within their list, subtasks within their task) ----------
+const dragRows = ul => [...ul.children].filter(x => x.classList.contains('dr'));
+function placeRow(li, y){
+  const ul = li.parentElement;
+  const others = dragRows(ul).filter(x => x !== li);
+  const before = others.find(x => { const r = x.getBoundingClientRect(); return y < r.top + r.height / 2; });
+  const target = before || ul.querySelector(':scope > li.adding');
+  if (target){ if (li.nextElementSibling !== target) ul.insertBefore(li, target); }
+  else if (ul.lastElementChild !== li) ul.appendChild(li);
+}
+function saveOrder(li){
+  const rows = dragRows(li.parentElement);
+  if (li.classList.contains('sub')){
+    const it = find(li.closest('li[data-id]').dataset.id); if (!it) return;
+    const byId = Object.fromEntries((it.subs || []).map(x => [x.id, x]));
+    const subs = rows.map(r => byId[r.dataset.sid]).filter(Boolean);
+    if (subs.length !== (it.subs || []).length || subs.every((x, i) => x === it.subs[i])) return;
+    put(withSubs(it, subs.map(x => ({ ...x }))));
+    return;
+  }
+  const list = rows.map(r => find(r.dataset.id)).filter(Boolean);
+  const k = list.findIndex(x => x.id === li.dataset.id); if (k < 0) return;
+  const me = list[k], prev = list[k - 1], next = list[k + 1];
+  if ((!prev || ord(prev) < ord(me)) && (!next || ord(me) < ord(next))) return; // didn't move
+  let o = prev && next ? (ord(prev) + ord(next)) / 2 : prev ? ord(prev) + 1 : next ? ord(next) - 1 : 0;
+  if (prev && next && !(ord(prev) < o && o < ord(next))){
+    // Ran out of room between two neighbours: renumber the whole list.
+    const batch = writeBatch(db);
+    list.forEach((x, i) => { x.order = i; batch.update(doc(tasksCol(), x.id), { order: i }); });
+    batch.commit().catch(fail);
+    return;
+  }
+  me.order = o;
+  put(me);
+}
+let scrollTimer = null;
+document.addEventListener('pointerdown', e => {
+  const g = e.target.closest('.grip');
+  if (!g || drag || (e.pointerType === 'mouse' && e.button !== 0)) return;
+  e.preventDefault();
+  const li = g.closest('li');
+  drag = { li, g, pid: e.pointerId, y: e.clientY };
+  try { g.setPointerCapture(e.pointerId); } catch {}
+  li.classList.add('dragging'); document.body.classList.add('dragging');
+  if (navigator.vibrate) navigator.vibrate(10);
+  // Scroll the page when dragging near the top or bottom edge.
+  scrollTimer = setInterval(() => {
+    if (!drag) return;
+    const edge = 70, h = innerHeight;
+    const d = drag.y < edge ? -(edge - drag.y) / 4 : drag.y > h - edge ? (drag.y - (h - edge)) / 4 : 0;
+    if (d){ scrollBy(0, d); placeRow(drag.li, drag.y); }
+  }, 16);
+});
+document.addEventListener('pointermove', e => {
+  if (!drag || e.pointerId !== drag.pid) return;
+  e.preventDefault();
+  drag.y = e.clientY;
+  placeRow(drag.li, e.clientY);
+}, { passive: false });
+function endDrag(e){
+  if (!drag || e.pointerId !== drag.pid) return;
+  const { li } = drag;
+  clearInterval(scrollTimer);
+  li.classList.remove('dragging'); document.body.classList.remove('dragging');
+  drag = null;
+  saveOrder(li);
+  render();
+}
+document.addEventListener('pointerup', endDrag);
+document.addEventListener('pointercancel', endDrag);
+// Keyboard: focus the handle and use the arrow keys.
+document.addEventListener('keydown', e => {
+  const g = e.target.closest?.('.grip');
+  if (!g || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
+  e.preventDefault();
+  const li = g.closest('li'), rows = dragRows(li.parentElement), k = rows.indexOf(li);
+  const other = rows[k + (e.key === 'ArrowUp' ? -1 : 1)]; if (!other) return;
+  if (e.key === 'ArrowUp') other.before(li); else other.after(li);
+  g.focus();
+  saveOrder(li);
 });
 
 // ---------- tabs ----------
