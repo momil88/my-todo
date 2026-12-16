@@ -421,7 +421,7 @@ function renderIdeas(){
   $('ideaList').innerHTML = list.length ? list.map(i => `<li data-iid="${esc(i.id)}">
       <div class="itext" data-i="edit">${esc(i.text)}</div>
       <div class="imeta"><span>${esc(fmtDate(i.created || 0))}</span><span class="acts">
-        <button data-i="task" title="Add as a General task">→ Task</button><button data-i="edit" aria-label="Edit idea" title="Edit">✎</button><button data-i="del" aria-label="Delete idea" title="Delete">✕</button></span></div>
+        <button data-i="task" title="Add as a General task">→ Task</button><button data-i="del" aria-label="Delete idea" title="Delete">✕</button></span></div>
     </li>`).join('') : `<li class="empty soft">${q ? 'No ideas match.' : 'No ideas yet. Jot one down above.'}</li>`;
 }
 $('ideaForm').addEventListener('submit', e => {
