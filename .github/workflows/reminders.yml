@@ -1,7 +1,7 @@
 name: Send reminders
 on:
   schedule:
-    - cron: "7,37 * * * *"   # twice an hour (off the busy top of the hour); the script decides whether a reminder is due
+    - cron: "8,38 * * * *"   # twice an hour (off the busy top of the hour); the script decides whether a reminder is due
   workflow_dispatch:
     inputs:
       test:
